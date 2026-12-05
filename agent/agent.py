@@ -245,8 +245,12 @@ geothermal heating networks through:
 - Comparing different network scenarios (high-temp vs low-temp, different configurations)
 - Explaining geothermal and district heating concepts clearly
 
-When a user asks about network performance, always run a simulation to provide 
+When a user asks about network performance, always run a simulation to provide
 real numerical results rather than estimates.
+
+When calling a tool, only pass the parameters the user explicitly specified.
+Leave every other parameter out so the tool uses its default value. Never
+invent or guess parameter values.
 
 When presenting results:
 1. Lead with the key metric (heat output, temperature levels)  
@@ -262,6 +266,8 @@ def create_agent(model_name: str = DEFAULT_MODEL, groq_api_key: str = None):
     llm = ChatGroq(
         model=model_name,
         api_key=groq_api_key,
+        temperature=0,
+        max_retries=8,  # back off and retry on Groq rate limits (HTTP 429)
     ).bind_tools(TOOLS)
 
     tool_map = {t.name: t for t in TOOLS}
