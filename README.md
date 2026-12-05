@@ -110,16 +110,25 @@ The `benchmark/` package provides a repeatable evaluation harness for the agent,
 
 A test case **passes** when both Parameter Extraction and Simulation Correctness reach ≥ 80%.
 
-### Example Results
+### Latest Results
 
-| Test Case | Prompt (excerpt) | Param % | Sim % | Latency | Status |
-|-----------|-----------------|---------|-------|---------|--------|
-| tc_001 | Run a simulation with 3 consumers at 90°C supply… | 100% | 100% | 3.2s | PASS |
-| tc_002 | What is the heat output with 5 consumers and 0.8 kg/s… | 100% | 100% | 4.1s | PASS |
-| tc_003 | Simulate a network with 80°C supply, 50°C return, 1km pipe | 100% | 100% | 3.9s | PASS |
-| tc_004 | Compare 90/60°C vs 70/40°C scenarios with 3 consumers | 100% | 100% | 5.1s | PASS |
-| tc_005 | Run simulation with 4 consumers, 6 bar, 0.12m diameter | 67% | 50% | 3.5s | FAIL |
-| **Average** | — | **87%** | **92%** | **3.2s** | **8/10** |
+From `benchmark/eval_report.json` (model: `llama-3.1-8b-instant` via Groq, 10 test cases):
+
+| Test Case | Prompt (excerpt) | Tool | Param % | Sim % | Latency | Status |
+|-----------|-----------------|------|---------|-------|---------|--------|
+| tc_001 | 3 consumers, 90°C supply, 60°C return | simulate | 100% | 100% | 1.2s | PASS |
+| tc_002 | 5 consumers, 0.8 kg/s mass flow | simulate | 100% | 100% | 7.9s | PASS |
+| tc_003 | 80°C supply, 50°C return, 1 km pipe, 3 consumers | simulate | 100% | 100% | 34.3s | PASS |
+| tc_004 | Compare 90/60°C vs 70/40°C, 3 consumers | compare | 100% | 100% | 34.3s | PASS |
+| tc_005 | 4 consumers, 6 bar, 0.12 m diameter | simulate | 100% | 100% | 34.2s | PASS |
+| tc_006 | 2 consumers, 95/65°C, 8 bar | simulate | 100% | 100% | 35.1s | PASS |
+| tc_007 | 6 consumers, 0.3 kg/s | simulate | 100% | 100% | 34.2s | PASS |
+| tc_008 | Compare 95/65°C vs 60/35°C, 4 consumers | compare | 100% | 100% | 32.1s | PASS |
+| tc_009 | 0.15 m diameter, 2 km pipe | simulate | 100% | 100% | 36.0s | PASS |
+| tc_010 | 7 consumers, 85/55°C, 1.5 km pipes | simulate | 100% | 100% | 34.2s | PASS |
+| **Total** | — | **10/10 correct tool** | **100%** | **100%** | **avg 28.4s** | **10/10** |
+
+**Reading these results:** the simulation-correctness ground truth is computed with the same pandapipes model, so this suite measures whether the agent **selects the right tool and passes the right parameters** — i.e. tool routing and parameter-extraction accuracy — not the physical accuracy of the network model. Latency is dominated by the LLM: pandapipes takes about 0.16 s per run, the remaining ~28 s is LLM round-trips (including Groq free-tier rate limiting).
 
 ### Running the Evaluation
 
@@ -136,7 +145,11 @@ python -m benchmark.report
 Each evaluator run is automatically logged to **MLflow** and optionally uploaded to **AWS S3**:
 
 - MLflow experiment `geosim-agent-eval` — logs model name, tolerance thresholds, aggregate metrics, and per-test scores as step-indexed series so runs can be compared over time
-- S3 artefacts uploaded to a timestamped folder (`geosim-eval/YYYYMMDD_HHMMSS/`) so every run is preserved without overwriting previous results
+- S3 artefacts: `python -m benchmark.upload_to_s3` uploads to a timestamped folder (`geosim-eval/YYYYMMDD_HHMMSS/`) so every run is preserved; the evaluator's automatic upload writes the latest run to `geosim-eval/`
+
+### Continuous Integration
+
+The GitHub Actions workflow `.github/workflows/agent-eval.yml` runs the full evaluation suite on every push and pull request. The job fails if any test case fails, and the JSON report is stored as a build artefact. It needs a `GROQ_API_KEY` repository secret.
 
 ```bash
 # View all runs and compare metrics across evaluations
@@ -171,7 +184,7 @@ pip install -r requirements.txt
 
 ```bash
 cp .env.example .env
-# groq_api_key is already set in .env.example — copy and confirm
+# then add your own groq_api_key (free at https://console.groq.com)
 ```
 
 ### 3. Run the Chainlit UI
@@ -194,30 +207,28 @@ API docs at [http://localhost:8000/docs](http://localhost:8000/docs)
 
 ## Example Interactions
 
+The numbers below are taken from the latest evaluation run (`benchmark/eval_report.json`).
+
 **Simulation query:**
 ```
-User: Run a simulation with 5 consumers at 85°C supply and 55°C return temperature
+User: Run a simulation with 3 consumers at 90°C supply and 60°C return
 
-Agent: Running pandapipes simulation...
+Agent: → calls run_heating_network_simulation(supply_temp_c=90, return_temp_c=60, n_consumers=3)
 
-Results for your 5-consumer network at 85/55°C:
-- Total heat output: 314.5 kW
-- Supply pressure: 6.0 bar → Return pressure: 3.8 bar (ΔP = 2.2 bar)
-- Mass flow per consumer: 0.5 kg/s (total: 2.5 kg/s)
-- Average supply-side pipe velocity: 0.64 m/s
-
-The network operates within normal hydraulic parameters...
+- Total mass flow: 1.5 kg/s
+- Supply temperature: 90.0°C, temperature at the return header: 89.68°C
+- Total heat output (pipe heat losses): 2.02 kW
 ```
 
 **Scenario comparison:**
 ```
-User: Compare 90/60°C with 70/40°C — which gives better heat output?
+User: Compare 90/60°C vs 70/40°C scenarios with 3 consumers
 
-Agent: Running both scenarios...
+Agent: → calls compare_scenarios(...)
 
-Scenario A (90/60°C): 376.7 kW  
-Scenario B (70/40°C): 251.1 kW  
-→ Scenario A delivers 50% more heat output due to the higher ΔT...
+Scenario A (90/60°C): 2.02 kW
+Scenario B (70/40°C): 1.51 kW
+→ Scenario A shows higher heat output for this network configuration.
 ```
 
 **Concept question:**
@@ -227,6 +238,19 @@ User: What is a geothermal doublet?
 Agent: A geothermal doublet consists of two boreholes: one production well 
 that extracts hot water from deep underground (1–5 km)...
 ```
+
+---
+
+## Limitations
+
+This is a prototype focused on the **agent layer** (tool routing, parameter extraction, evaluation), not on a validated physical model:
+
+- Consumers are modelled as mass-flow sinks, so they draw water but do not extract heat. The temperature drop in the results therefore comes from pipe heat losses only, and the requested return temperature is not enforced by the network. The reported heat output (`Q = ṁ · c_p · ΔT`) reflects these pipe losses, not the heat delivered to buildings.
+- `network_efficiency_pct` is a placeholder and currently always reports 100%.
+- Concept explanations come from a small built-in glossary rather than from retrieval.
+- The evaluation suite has 10 test cases; a larger and more varied set (ambiguous prompts, missing parameters, multi-turn follow-ups) would be the next step.
+
+Next steps: replace the sinks with pandapipes heat-consumer components so return temperatures and delivered heat are physically meaningful, and validate results against a reference case.
 
 ---
 
