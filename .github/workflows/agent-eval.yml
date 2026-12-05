@@ -1,0 +1,46 @@
+name: Agent evaluation
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run evaluation suite
+        env:
+          groq_api_key: ${{ secrets.GROQ_API_KEY }}
+        run: python -m benchmark.evaluator
+
+      - name: Fail if any test case failed
+        run: |
+          python - <<'EOF'
+          import json, sys
+          agg = json.load(open("benchmark/eval_report.json"))["aggregate"]
+          print(f"{agg['passed']}/{agg['total_tests']} test cases passed")
+          if agg["failed"] > 0:
+              sys.exit(1)
+          EOF
+
+      - name: Upload evaluation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: benchmark/eval_report.json
