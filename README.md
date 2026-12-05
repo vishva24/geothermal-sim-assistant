@@ -112,23 +112,25 @@ A test case **passes** when both Parameter Extraction and Simulation Correctness
 
 ### Latest Results
 
-From `benchmark/eval_report.json` (model: `llama-3.1-8b-instant` via Groq, 10 test cases):
+From the GitHub Actions run on 5 December 2026 (model: `openai/gpt-oss-20b` via Groq, pandapipes 0.13.0, 10 test cases):
 
 | Test Case | Prompt (excerpt) | Tool | Param % | Sim % | Latency | Status |
 |-----------|-----------------|------|---------|-------|---------|--------|
-| tc_001 | 3 consumers, 90°C supply, 60°C return | simulate | 100% | 100% | 1.2s | PASS |
-| tc_002 | 5 consumers, 0.8 kg/s mass flow | simulate | 100% | 100% | 7.9s | PASS |
-| tc_003 | 80°C supply, 50°C return, 1 km pipe, 3 consumers | simulate | 100% | 100% | 34.3s | PASS |
-| tc_004 | Compare 90/60°C vs 70/40°C, 3 consumers | compare | 100% | 100% | 34.3s | PASS |
-| tc_005 | 4 consumers, 6 bar, 0.12 m diameter | simulate | 100% | 100% | 34.2s | PASS |
-| tc_006 | 2 consumers, 95/65°C, 8 bar | simulate | 100% | 100% | 35.1s | PASS |
-| tc_007 | 6 consumers, 0.3 kg/s | simulate | 100% | 100% | 34.2s | PASS |
-| tc_008 | Compare 95/65°C vs 60/35°C, 4 consumers | compare | 100% | 100% | 32.1s | PASS |
-| tc_009 | 0.15 m diameter, 2 km pipe | simulate | 100% | 100% | 36.0s | PASS |
-| tc_010 | 7 consumers, 85/55°C, 1.5 km pipes | simulate | 100% | 100% | 34.2s | PASS |
-| **Total** | — | **10/10 correct tool** | **100%** | **100%** | **avg 28.4s** | **10/10** |
+| tc_001 | 3 consumers, 90°C supply, 60°C return | simulate | 100% | 100% | 1.65s | PASS |
+| tc_002 | 5 consumers, 0.8 kg/s mass flow | simulate | 100% | 100% | 1.02s | PASS |
+| tc_003 | 80°C supply, 50°C return, 1 km pipe, 3 consumers | simulate | 100% | 100% | 1.56s | PASS |
+| tc_004 | Compare 90/60°C vs 70/40°C, 3 consumers | compare | 100% | 100% | 1.09s | PASS |
+| tc_005 | 4 consumers, 6 bar, 0.12 m diameter | simulate | 100% | 100% | 1.76s | PASS |
+| tc_006 | 2 consumers, 95/65°C, 8 bar | simulate | 100% | 100% | 1.25s | PASS |
+| tc_007 | 6 consumers, 0.3 kg/s | simulate | 100% | 100% | 1.29s | PASS |
+| tc_008 | Compare 95/65°C vs 60/35°C, 4 consumers | compare | 100% | 100% | 1.53s | PASS |
+| tc_009 | 0.15 m diameter, 2 km pipe | simulate | 100% | 100% | 1.63s | PASS |
+| tc_010 | 7 consumers, 85/55°C, 1.5 km pipes | simulate | 100% | 100% | 1.66s | PASS |
+| **Total** | — | **10/10 correct tool** | **100%** | **100%** | **avg 1.44s** | **10/10** |
 
-**Reading these results:** the simulation-correctness ground truth is computed with the same pandapipes model, so this suite measures whether the agent **selects the right tool and passes the right parameters** — i.e. tool routing and parameter-extraction accuracy — not the physical accuracy of the network model. Latency is dominated by the LLM: pandapipes takes about 0.16 s per run, the remaining ~28 s is LLM round-trips (including Groq free-tier rate limiting).
+**Reading these results:** the simulation-correctness ground truth is computed with the same pandapipes model, so this suite measures whether the agent **selects the right tool and passes the right parameters** — i.e. tool routing and parameter-extraction accuracy — not the physical accuracy of the network model. Latency is dominated by the LLM: pandapipes takes about 0.05 s per run, the rest is the LLM round-trip.
+
+**History:** the first version (May 2026) used `llama-3.1-8b-instant` and also passed 10/10, at an average of 28.4 s per test. CI caught two breakages since then: Groq retired that model (replaced by `openai/gpt-oss-20b`), and pandapipes 0.18 no longer converges on this network, so pandapipes is now pinned to 0.13.0, the version used for the original results. The system prompt also tells the agent to pass only the parameters the user specified, and the evaluator logs the tool arguments for each test.
 
 ### Running the Evaluation
 
