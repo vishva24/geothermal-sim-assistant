@@ -283,7 +283,7 @@ print(f"Pressure drop: {result['pressure_drop_bar']} bar")
 |-------|-----------|
 | Simulation | [pandapipes](https://pandapipes.org) |
 | Agent Framework | [LangGraph](https://github.com/langchain-ai/langgraph) |
-| LLM | Groq llama-3.1-8b-instant (via langchain-groq) |
+| LLM | Groq `openai/gpt-oss-20b` by default (via langchain-groq; set `GROQ_MODEL` to change). Earlier results used `llama-3.1-8b-instant`, which Groq retired in August 2026 |
 | Backend | FastAPI |
 | UI | Chainlit |
 | Data | pandas, numpy |
