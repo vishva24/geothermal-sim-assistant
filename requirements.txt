@@ -1,4 +1,4 @@
-pandapipes>=0.10.0
+pandapipes==0.13.0  # pinned: version used for the original results; 0.18 fails to converge on this network
 langchain>=0.3.0
 langchain-groq>=0.2.0
 langchain-core>=0.3.0
