@@ -47,6 +47,8 @@ SIM_TIGHT_TOLERANCE = 0.02   # 2%  – full sim-correctness score
 SIM_LOOSE_TOLERANCE = 0.05   # 5%  – half sim-correctness score
 PASS_THRESHOLD = 0.80        # both metrics must reach 80% to pass
 
+EVAL_DELAY_S = float(os.getenv("EVAL_DELAY_S", "20"))  # pause between test cases
+
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -254,16 +256,24 @@ def evaluate() -> None:
 
         print(f"\n── {tc_id}  {prompt[:65]}{'…' if len(prompt) > 65 else ''}")
 
+        # Pause between test cases to stay under the Groq free-tier
+        # tokens-per-minute limit (set EVAL_DELAY_S=0 to disable).
+        if per_test:
+            time.sleep(EVAL_DELAY_S)
+
         # ── Invoke agent ──────────────────────────────────────────────────────
         t_start = time.perf_counter()
-        state = agent.invoke({
-            "messages": [HumanMessage(content=prompt)],
-            "simulation_results": [],
-            "current_params": {},
-        })
+        try:
+            state = agent.invoke({
+                "messages": [HumanMessage(content=prompt)],
+                "simulation_results": [],
+                "current_params": {},
+            })
+            messages = state["messages"]
+        except Exception as exc:  # record the failure and continue with the next case
+            print(f"   ERROR: {type(exc).__name__}: {exc}")
+            messages = []
         total_s = time.perf_counter() - t_start
-
-        messages = state["messages"]
 
         # ── Parse tool interaction ─────────────────────────────────────────────
         tool_name, extracted_args = _extract_tool_call(messages)
@@ -293,6 +303,7 @@ def evaluate() -> None:
             "expected_tool": expected_tool,
             "tool_selected": tool_name,
             "tool_correct": tool_correct,
+            "tool_args": extracted_args,
             "param_extraction_score": param_score,
             "param_details": param_details,
             "simulation_correctness_score": sim_score,
@@ -309,6 +320,9 @@ def evaluate() -> None:
         status_label = "PASS" if passed else "FAIL"
         tool_mark = "✓" if tool_correct else "✗"
         print(f"   Tool: {tool_name} ({tool_mark})  |  {status_label}")
+        print(f"   Args: {json.dumps(extracted_args)}")
+        if not passed:
+            print(f"   Sim details: {json.dumps(sim_details)}")
         print(
             f"   Param: {param_score:.0%}  |  Sim: {sim_score:.0%}  |  "
             f"Latency: {total_s:.2f}s  ({sim_s:.3f}s sim + {llm_s:.2f}s LLM)"
