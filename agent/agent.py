@@ -11,8 +11,14 @@ from langchain_groq import ChatGroq
 from typing import TypedDict, Annotated, List
 import operator
 import json
+import os
 
 from simulation.network import build_district_heating_network, run_simulation, SimulationResult
+
+# Groq model ID. llama-3.1-8b-instant was shut down on Groq's free tier in
+# August 2026; openai/gpt-oss-20b is Groq's recommended replacement.
+# Override with the GROQ_MODEL environment variable.
+DEFAULT_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 
 
 # ─────────────────────────────────────────────
@@ -250,7 +256,7 @@ When presenting results:
 """
 
 
-def create_agent(model_name: str = "llama-3.1-8b-instant", groq_api_key: str = None):
+def create_agent(model_name: str = DEFAULT_MODEL, groq_api_key: str = None):
     """Create and return the LangGraph agent."""
 
     llm = ChatGroq(
