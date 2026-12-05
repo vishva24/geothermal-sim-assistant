@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from agent.agent import create_agent
+from agent.agent import DEFAULT_MODEL, create_agent
 from simulation.network import build_district_heating_network, run_simulation
 
 # ── Paths ────────────────────────────────────────────────────────────────────
@@ -339,7 +339,7 @@ def evaluate() -> None:
 
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "model": "llama-3.1-8b-instant",
+        "model": DEFAULT_MODEL,
         "thresholds": {
             "param_tolerance_pct": PARAM_TOLERANCE * 100,
             "sim_tight_tolerance_pct": SIM_TIGHT_TOLERANCE * 100,
