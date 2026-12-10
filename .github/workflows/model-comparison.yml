@@ -1,0 +1,58 @@
+name: Model comparison
+
+on:
+  workflow_dispatch:
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false        # one model failing must not cancel the others
+      max-parallel: 1         # one at a time, to stay under Groq rate limits
+      matrix:
+        include:
+          - model: openai/gpt-oss-20b
+            label: gpt-oss-20b
+          - model: openai/gpt-oss-120b
+            label: gpt-oss-120b
+          - model: qwen/qwen3.8-27b
+            label: qwen3.8-27b
+
+    name: ${{ matrix.label }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Run evaluation suite
+        env:
+          groq_api_key: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: ${{ matrix.model }}
+        run: python -m benchmark.evaluator
+
+      - name: Write results to job summary
+        if: always()
+        run: |
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          r = json.load(open("benchmark/eval_report.json"))
+          print(f"## {os.environ['GROQ_MODEL']}")
+          print("```json")
+          print(json.dumps(r["aggregate"], indent=2))
+          print("```")
+          EOF
+        env:
+          GROQ_MODEL: ${{ matrix.model }}
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report-${{ matrix.label }}
+          path: benchmark/eval_report.json
