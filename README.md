@@ -52,6 +52,7 @@ User (Natural Language)
 | `agent/agent.py` | LangGraph agent with 3 simulation tools |
 | `api/main.py` | FastAPI REST endpoints (`/chat`, `/simulate`) |
 | `app.py` | Chainlit conversational UI |
+| `mcp_server/server.py` | MCP server exposing the simulation to any MCP client |
 
 ---
 
@@ -92,6 +93,7 @@ The simulated network represents a simplified **deep geothermal district heating
 - **Parametric Simulation** — Configure supply temperature, pipe geometry, number of consumers, mass flow, and pressure
 - **Scenario Comparison** — Side-by-side analysis of network configurations (e.g. high-temp vs. low-temp geothermal integration)
 - **REST API** — `/simulate` endpoint for direct programmatic access to pandapipes results
+- **MCP Server** — Use the simulation from Claude Code, Claude Desktop or any other MCP client, without a Groq key
 - **Agentic Reasoning** — LangGraph agent decides when to run a simulation vs. explain a concept
 
 ---
@@ -151,7 +153,14 @@ Each evaluator run is automatically logged to **MLflow** and optionally uploaded
 
 ### Continuous Integration
 
-The GitHub Actions workflow `.github/workflows/agent-eval.yml` runs the full evaluation suite on every push and pull request. The job fails if any test case fails, and the JSON report is stored as a build artefact. It needs a `GROQ_API_KEY` repository secret.
+The workflow `.github/workflows/tests.yml` runs the pytest suite and the MCP demo client on every push and pull request. It makes no LLM calls and needs no API key. It checks that the benchmark ground truth is still reproducible, that the scoring behaves as documented, and that the MCP server works through a real client session.
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+The workflow `.github/workflows/agent-eval.yml` runs the full evaluation suite on every push and pull request. The job fails if any test case fails, and the JSON report is stored as a build artefact. It needs a `GROQ_API_KEY` repository secret.
 
 ```bash
 # View all runs and compare metrics across evaluations
@@ -207,6 +216,43 @@ API docs at [http://localhost:8000/docs](http://localhost:8000/docs)
 
 ---
 
+## MCP Server
+
+`mcp_server/` exposes the simulation through the [Model Context Protocol](https://modelcontextprotocol.io). The client supplies the LLM, so no Groq key is needed.
+
+| Name | Type | Purpose |
+|------|------|---------|
+| `simulate_network` | tool | Run one scenario |
+| `compare_scenarios` | tool | Compare two scenarios that may differ in any parameter |
+| `sweep_parameter` | tool | Vary one parameter over 2–20 values, with errors reported per point |
+| `geosim://model-notes` | resource | Assumptions the client needs to interpret results correctly |
+
+Try it without any LLM:
+
+```bash
+python -m mcp_server.demo
+```
+
+```
+How does supply temperature affect pipe heat loss?
+     60 °C   25.87 kW
+     70 °C   31.01 kW
+     80 °C   36.12 kW
+     90 °C   41.20 kW
+    100 °C   46.25 kW
+```
+
+**Claude Code:** the repository contains a `.mcp.json`, so starting `claude` in the project folder (with the Python environment activated) offers the `geosim` server for approval. Other clients can start it over stdio with `python -m mcp_server.server` from the project root.
+
+**Design decisions**
+
+- **Failures are errors, not zeros.** A run that does not converge, or converges with zero or negative pressure, is returned as a tool error so the model cannot present it as a result.
+- **Limits are in the schema.** Parameter ranges are visible to the client's model and enforced before a simulation starts.
+- **No return temperature input.** It has no effect in this network model, so the tools do not accept one.
+- **Heat loss is an energy balance over the pipes.** It differs from the `total_heat_output_kw` reported by the agent and REST API; see [Limitations](#limitations). A test checks it against a hand calculation (Q = U · A · ΔT).
+
+---
+
 ## Example Interactions
 
 The numbers below are taken from the latest evaluation run (`benchmark/eval_report.json`).
@@ -247,7 +293,7 @@ that extracts hot water from deep underground (1–5 km)...
 
 This is a prototype focused on the **agent layer** (tool routing, parameter extraction, evaluation), not on a validated physical model:
 
-- Consumers are modelled as mass-flow sinks, so they draw water but do not extract heat. The temperature drop in the results therefore comes from pipe heat losses only, and the requested return temperature is not enforced by the network. The reported heat output (`Q = ṁ · c_p · ΔT`) reflects these pipe losses, not the heat delivered to buildings.
+- Consumers are modelled as mass-flow sinks, so they draw water but do not extract heat. The temperature drop in the results therefore comes from pipe heat losses only, and the requested return temperature is not enforced by the network. The heat output reported by the agent and REST API (`Q = ṁ · c_p · ΔT`) is therefore not the heat delivered to buildings. It also understates the pipe losses, because it uses the consumer draw (1.5 kg/s by default) instead of the flow circulating in the pipes (about 31 kg/s): 2.02 kW instead of about 41 kW for the default network. The MCP server reports the full pipe loss.
 - `network_efficiency_pct` is a placeholder and currently always reports 100%.
 - Concept explanations come from a small built-in glossary rather than from retrieval.
 - The evaluation suite has 10 test cases; a larger and more varied set (ambiguous prompts, missing parameters, multi-turn follow-ups) would be the next step.
@@ -286,6 +332,7 @@ print(f"Pressure drop: {result['pressure_drop_bar']} bar")
 | Simulation | [pandapipes](https://pandapipes.org) |
 | Agent Framework | [LangGraph](https://github.com/langchain-ai/langgraph) |
 | LLM | Groq `openai/gpt-oss-20b` by default (via langchain-groq; set `GROQ_MODEL` to change). Earlier results used `llama-3.1-8b-instant`, which Groq retired in August 2026 |
+| Tool Protocol | [Model Context Protocol](https://modelcontextprotocol.io) (Python SDK) |
 | Backend | FastAPI |
 | UI | Chainlit |
 | Data | pandas, numpy |
