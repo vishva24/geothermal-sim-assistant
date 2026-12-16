@@ -21,8 +21,8 @@ class SimulationResult:
     pipe_velocities: dict
     junction_pressures: dict
     junction_temperatures: dict
-    total_heat_output_kw: float
-    network_efficiency_pct: float
+    circulating_flow_kg_s: float  # flow in the main supply pipe, not the consumer draw
+    pipe_heat_loss_kw: float      # heat lost to the ground, not heat delivered
     status: str = "converged"
 
 
@@ -147,14 +147,14 @@ def run_simulation(net: pp.pandapipesNet) -> SimulationResult:
         # Mass flow from ext_grid result
         total_mass_flow = net.res_ext_grid["mdot_kg_per_s"].sum() if len(net.res_ext_grid) > 0 else 0.0
 
-        # Heat output: Q = mdot * cp * delta_T  (cp_water ≈ 4186 J/kg·K)
-        cp_water = 4186
-        delta_t = supply_temp_c - return_temp_c
-        total_heat_kw = abs(total_mass_flow * cp_water * delta_t / 1000)
-
-        # Efficiency: ratio of useful heat to theoretical max
-        max_theoretical_heat = abs(total_mass_flow * cp_water * delta_t / 1000)
-        efficiency = (total_heat_kw / max_theoretical_heat * 100) if max_theoretical_heat > 0 else 0.0
+        # Heat lost to the ground: Q = mdot * cp * delta_T, summed over all pipes.
+        # This needs the flow in each pipe. The ext_grid flow above is only the
+        # water drawn by the sinks, far less than what the pump circulates.
+        cp_water = 4186  # J/(kg K)
+        pipe_flow = net.res_pipe["mdot_from_kg_per_s"].abs()
+        pipe_delta_t = (net.res_pipe["t_from_k"] - net.res_pipe["t_to_k"]).abs()
+        pipe_heat_loss_kw = float((pipe_flow * cp_water * pipe_delta_t).sum()) / 1000
+        circulating_flow = float(pipe_flow.iloc[0])  # pipe 0 is the main supply pipe
 
         supply_pressure = list(j_pressures.values())[0]
         return_pressure = list(j_pressures.values())[-1]
@@ -168,8 +168,8 @@ def run_simulation(net: pp.pandapipesNet) -> SimulationResult:
             pipe_velocities={k: round(v, 4) for k, v in pipe_velocities.items()},
             junction_pressures={k: round(v, 3) for k, v in j_pressures.items()},
             junction_temperatures={k: round(v, 2) for k, v in j_temps.items()},
-            total_heat_output_kw=round(total_heat_kw, 2),
-            network_efficiency_pct=round(min(efficiency, 100.0), 2),
+            circulating_flow_kg_s=round(circulating_flow, 3),
+            pipe_heat_loss_kw=round(pipe_heat_loss_kw, 2),
             status="converged"
         )
 
@@ -178,6 +178,6 @@ def run_simulation(net: pp.pandapipesNet) -> SimulationResult:
             supply_temp_c=0, return_temp_c=0, mass_flow_kg_s=0,
             pressure_supply_bar=0, pressure_return_bar=0,
             pipe_velocities={}, junction_pressures={}, junction_temperatures={},
-            total_heat_output_kw=0, network_efficiency_pct=0,
+            circulating_flow_kg_s=0, pipe_heat_loss_kw=0,
             status=f"failed: {str(e)}"
         )
