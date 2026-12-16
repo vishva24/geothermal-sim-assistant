@@ -48,7 +48,8 @@ def run_heating_network_simulation(
     """
     Run a district heating network simulation with the given parameters.
     Returns thermohydraulic results including temperatures, pressures,
-    mass flows, and total heat output.
+    mass flows, and pipe heat loss (heat lost to the ground, NOT heat
+    delivered to consumers).
 
     Args:
         supply_temp_c: Supply temperature in Celsius (default 90°C)
@@ -79,8 +80,8 @@ def run_heating_network_simulation(
         "supply_pressure_bar": result.pressure_supply_bar,
         "return_pressure_bar": result.pressure_return_bar,
         "pressure_drop_bar": round(result.pressure_supply_bar - result.pressure_return_bar, 3),
-        "total_heat_output_kw": result.total_heat_output_kw,
-        "network_efficiency_pct": result.network_efficiency_pct,
+        "circulating_flow_kg_s": result.circulating_flow_kg_s,
+        "pipe_heat_loss_kw": result.pipe_heat_loss_kw,
         "junction_temperatures_c": result.junction_temperatures,
         "junction_pressures_bar": result.junction_pressures,
         "parameters_used": {
@@ -134,13 +135,17 @@ def compare_scenarios(
     )
     result_b = run_simulation(net_b)
 
-    heat_diff = result_a.total_heat_output_kw - result_b.total_heat_output_kw
-    better = "A" if result_a.total_heat_output_kw >= result_b.total_heat_output_kw else "B"
+    loss_diff = round(result_a.pipe_heat_loss_kw - result_b.pipe_heat_loss_kw, 2)
+    if loss_diff == 0:
+        lower, summary = "equal", "Both scenarios lose the same amount of heat in the pipes."
+    else:
+        lower = "B" if loss_diff > 0 else "A"
+        summary = f"Scenario {lower} loses less heat in the pipes. Delivered heat is not modelled."
 
     comparison = {
         "scenario_A": {
             "label": f"High-Temp ({scenario_a_supply_temp_c}°C / {scenario_a_return_temp_c}°C)",
-            "heat_output_kw": result_a.total_heat_output_kw,
+            "pipe_heat_loss_kw": result_a.pipe_heat_loss_kw,
             "supply_temp_c": result_a.supply_temp_c,
             "return_temp_c": result_a.return_temp_c,
             "mass_flow_kg_s": result_a.mass_flow_kg_s,
@@ -149,7 +154,7 @@ def compare_scenarios(
         },
         "scenario_B": {
             "label": f"Low-Temp ({scenario_b_supply_temp_c}°C / {scenario_b_return_temp_c}°C)",
-            "heat_output_kw": result_b.total_heat_output_kw,
+            "pipe_heat_loss_kw": result_b.pipe_heat_loss_kw,
             "supply_temp_c": result_b.supply_temp_c,
             "return_temp_c": result_b.return_temp_c,
             "mass_flow_kg_s": result_b.mass_flow_kg_s,
@@ -157,9 +162,9 @@ def compare_scenarios(
             "status": result_b.status,
         },
         "comparison_summary": {
-            "heat_output_difference_kw": round(heat_diff, 2),
-            "higher_heat_output_scenario": better,
-            "recommendation": f"Scenario {better} delivers more heat output for the given network configuration."
+            "heat_loss_difference_kw": loss_diff,
+            "lower_heat_loss_scenario": lower,
+            "summary": summary,
         }
     }
     return json.dumps(comparison, indent=2)
@@ -210,7 +215,7 @@ def explain_geothermal_concept(concept: str) -> str:
         "mass flow": (
             "Mass flow (kg/s) describes how much water flows through the network per second. "
             "Together with the temperature difference (ΔT) between supply and return, "
-            "it determines the total heat output: Q = ṁ × cp × ΔT."
+            "it determines the heat transported: Q = ṁ × cp × ΔT."
         ),
     }
 
@@ -241,7 +246,7 @@ district heating network simulation using pandapipes.
 
 You help researchers, engineers, and municipal planners understand and analyze 
 geothermal heating networks through:
-- Running thermohydraulic simulations (temperatures, pressures, mass flows, heat output)
+- Running thermohydraulic simulations (temperatures, pressures, mass flows, pipe heat loss)
 - Comparing different network scenarios (high-temp vs low-temp, different configurations)
 - Explaining geothermal and district heating concepts clearly
 
@@ -252,8 +257,13 @@ When calling a tool, only pass the parameters the user explicitly specified.
 Leave every other parameter out so the tool uses its default value. Never
 invent or guess parameter values.
 
+The simulation reports pipe heat loss: heat lost to the ground, where lower is
+better. It does not model heat delivered to consumers. If the user asks for heat
+output or delivered heat, still run the simulation, report the pipe heat loss,
+and say clearly that delivered heat is not available.
+
 When presenting results:
-1. Lead with the key metric (heat output, temperature levels)  
+1. Lead with the key metric (pipe heat loss, temperature levels)  
 2. Explain what the numbers mean in practical terms
 3. Highlight any potential issues (low pressure, high heat loss, etc.)
 4. Suggest follow-up analyses if relevant

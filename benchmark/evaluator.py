@@ -117,7 +117,7 @@ def score_param_extraction(
 
 # ── Metric 2: Simulation Correctness ─────────────────────────────────────────
 
-def _heat_score(actual: float | None, expected: float) -> float:
+def _value_score(actual: float | None, expected: float) -> float:
     if actual is None:
         return 0.0
     if _within(actual, expected, SIM_TIGHT_TOLERANCE):
@@ -135,9 +135,13 @@ def score_simulation_correctness(
     """
     Compare the tool's JSON result to pre-computed ground truth.
 
-    - run_heating_network_simulation: checks total_heat_output_kw,
-      supply_temperature_c, return_temperature_c
-    - compare_scenarios: averages heat scores for scenario_A and scenario_B
+    - run_heating_network_simulation: the lower of the scores for
+      pipe_heat_loss_kw and total_mass_flow_kg_s
+    - compare_scenarios: the same, averaged over scenario_A and scenario_B
+
+    Mass flow is scored as well because pipe heat loss hardly depends on it, so
+    a wrong consumer flow would otherwise go unnoticed. Supply and return
+    temperatures are recorded for information and do not affect the score.
     """
     if tool_result is None:
         return 0.0, {"error": "no tool result in message history"}
@@ -145,15 +149,22 @@ def score_simulation_correctness(
     details: dict = {}
 
     if tool_name == "run_heating_network_simulation":
-        actual_heat = tool_result.get("total_heat_output_kw")
+        actual_loss = tool_result.get("pipe_heat_loss_kw")
+        actual_flow = tool_result.get("total_mass_flow_kg_s")
         actual_supply = tool_result.get("supply_temperature_c")
         actual_return = tool_result.get("return_temperature_c")
 
-        hs = _heat_score(actual_heat, ground_truth["total_heat_output_kw"])
-        details["total_heat_output_kw"] = {
-            "expected": ground_truth["total_heat_output_kw"],
-            "actual": actual_heat,
-            "score": hs,
+        loss_score = _value_score(actual_loss, ground_truth["pipe_heat_loss_kw"])
+        flow_score = _value_score(actual_flow, ground_truth["mass_flow_kg_s"])
+        details["pipe_heat_loss_kw"] = {
+            "expected": ground_truth["pipe_heat_loss_kw"],
+            "actual": actual_loss,
+            "score": loss_score,
+        }
+        details["mass_flow_kg_s"] = {
+            "expected": ground_truth["mass_flow_kg_s"],
+            "actual": actual_flow,
+            "score": flow_score,
         }
         details["supply_temp_c"] = {
             "expected": ground_truth["supply_temp_c"],
@@ -169,28 +180,24 @@ def score_simulation_correctness(
                 actual_return, ground_truth["return_temp_c"], SIM_TIGHT_TOLERANCE
             ),
         }
-        return hs, details
+        return min(loss_score, flow_score), details
 
     if tool_name == "compare_scenarios":
-        res_a = tool_result.get("scenario_A", {})
-        res_b = tool_result.get("scenario_B", {})
-        gt_a = ground_truth["scenario_a"]
-        gt_b = ground_truth["scenario_b"]
-
-        score_a = _heat_score(res_a.get("heat_output_kw"), gt_a["total_heat_output_kw"])
-        score_b = _heat_score(res_b.get("heat_output_kw"), gt_b["total_heat_output_kw"])
-
-        details["scenario_A_heat"] = {
-            "expected": gt_a["total_heat_output_kw"],
-            "actual": res_a.get("heat_output_kw"),
-            "score": score_a,
-        }
-        details["scenario_B_heat"] = {
-            "expected": gt_b["total_heat_output_kw"],
-            "actual": res_b.get("heat_output_kw"),
-            "score": score_b,
-        }
-        return round((score_a + score_b) / 2, 4), details
+        scores = []
+        for label in ("A", "B"):
+            actual = tool_result.get(f"scenario_{label}", {})
+            expected = ground_truth[f"scenario_{label.lower()}"]
+            pair = []
+            for key in ("pipe_heat_loss_kw", "mass_flow_kg_s"):
+                score = _value_score(actual.get(key), expected[key])
+                pair.append(score)
+                details[f"scenario_{label}_{key}"] = {
+                    "expected": expected[key],
+                    "actual": actual.get(key),
+                    "score": score,
+                }
+            scores.append(min(pair))
+        return round(sum(scores) / 2, 4), details
 
     return 0.0, {"error": f"unrecognised tool: {tool_name}"}
 

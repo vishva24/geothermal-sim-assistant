@@ -10,7 +10,7 @@
     },
     "ground_truth": {
       "status": "converged",
-      "total_heat_output_kw": 2.02,
+      "pipe_heat_loss_kw": 41.2,
       "supply_temp_c": 90.0,
       "return_temp_c": 89.68,
       "mass_flow_kg_s": 1.5
@@ -26,7 +26,7 @@
     },
     "ground_truth": {
       "status": "converged",
-      "total_heat_output_kw": 6.04,
+      "pipe_heat_loss_kw": 66.15,
       "supply_temp_c": 90.0,
       "return_temp_c": 89.64,
       "mass_flow_kg_s": 4.0
@@ -44,7 +44,7 @@
     },
     "ground_truth": {
       "status": "converged",
-      "total_heat_output_kw": 4.55,
+      "pipe_heat_loss_kw": 68.74,
       "supply_temp_c": 80.0,
       "return_temp_c": 79.28,
       "mass_flow_kg_s": 1.5
@@ -64,14 +64,14 @@
     "ground_truth": {
       "scenario_a": {
         "status": "converged",
-        "total_heat_output_kw": 2.02,
+        "pipe_heat_loss_kw": 41.2,
         "supply_temp_c": 90.0,
         "return_temp_c": 89.68,
         "mass_flow_kg_s": 1.5
       },
       "scenario_b": {
         "status": "converged",
-        "total_heat_output_kw": 1.51,
+        "pipe_heat_loss_kw": 31.01,
         "supply_temp_c": 70.0,
         "return_temp_c": 69.76,
         "mass_flow_kg_s": 1.5
@@ -89,7 +89,7 @@
     },
     "ground_truth": {
       "status": "converged",
-      "total_heat_output_kw": 2.09,
+      "pipe_heat_loss_kw": 64.44,
       "supply_temp_c": 90.0,
       "return_temp_c": 89.75,
       "mass_flow_kg_s": 2.0
@@ -107,7 +107,7 @@
     },
     "ground_truth": {
       "status": "converged",
-      "total_heat_output_kw": 1.42,
+      "pipe_heat_loss_kw": 30.48,
       "supply_temp_c": 95.0,
       "return_temp_c": 94.66,
       "mass_flow_kg_s": 1.0
@@ -123,7 +123,7 @@
     },
     "ground_truth": {
       "status": "converged",
-      "total_heat_output_kw": 2.87,
+      "pipe_heat_loss_kw": 78.62,
       "supply_temp_c": 90.0,
       "return_temp_c": 89.62,
       "mass_flow_kg_s": 1.8
@@ -144,14 +144,14 @@
     "ground_truth": {
       "scenario_a": {
         "status": "converged",
-        "total_heat_output_kw": 3.6,
+        "pipe_heat_loss_kw": 56.97,
         "supply_temp_c": 95.0,
         "return_temp_c": 94.64,
         "mass_flow_kg_s": 2.4
       },
       "scenario_b": {
         "status": "converged",
-        "total_heat_output_kw": 2.11,
+        "pipe_heat_loss_kw": 33.71,
         "supply_temp_c": 60.0,
         "return_temp_c": 59.79,
         "mass_flow_kg_s": 2.4
@@ -168,7 +168,7 @@
     },
     "ground_truth": {
       "status": "converged",
-      "total_heat_output_kw": 7.2,
+      "pipe_heat_loss_kw": 229.16,
       "supply_temp_c": 90.0,
       "return_temp_c": 88.85,
       "mass_flow_kg_s": 1.5
@@ -186,7 +186,7 @@
     },
     "ground_truth": {
       "status": "converged",
-      "total_heat_output_kw": 22.78,
+      "pipe_heat_loss_kw": 247.52,
       "supply_temp_c": 85.0,
       "return_temp_c": 83.45,
       "mass_flow_kg_s": 3.5

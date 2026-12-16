@@ -1,7 +1,6 @@
 name: Agent evaluation
 
 on:
-  push:
   pull_request:
   workflow_dispatch:
 

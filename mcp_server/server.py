@@ -16,8 +16,6 @@ from pydantic import BaseModel, Field
 
 from simulation.network import build_district_heating_network, run_simulation
 
-CP_WATER = 4186  # J/(kg K), same constant as simulation/network.py
-
 MODEL_NOTES = """\
 # What this model does and does not represent
 
@@ -127,22 +125,15 @@ def simulate(scenario: Scenario) -> SimulationOutput:
             "Increase geothermal_pressure_bar (the pump lift is 2.5 bar)."
         )
 
-    # Energy balance per pipe. SimulationResult.total_heat_output_kw is not used:
-    # it multiplies by the consumer draw instead of the flow in the pipes, which
-    # understates the losses (2 kW instead of 41 kW for the default network).
-    pipes = net.res_pipe
-    flow = pipes["mdot_from_kg_per_s"].abs()
-    drop = (pipes["t_from_k"] - pipes["t_to_k"]).abs()
-
     return SimulationOutput(
         supply_temp_c=result.supply_temp_c,
         return_temp_c=result.return_temp_c,
-        pipe_heat_loss_kw=round(float((flow * CP_WATER * drop).sum()) / 1000, 2),
+        pipe_heat_loss_kw=result.pipe_heat_loss_kw,
         consumer_draw_kg_s=result.mass_flow_kg_s,
-        circulating_flow_kg_s=round(float(flow.iloc[0]), 3),
+        circulating_flow_kg_s=result.circulating_flow_kg_s,
         supply_pressure_bar=result.pressure_supply_bar,
         return_pressure_bar=result.pressure_return_bar,
-        max_velocity_m_s=round(float(pipes["v_mean_m_per_s"].abs().max()), 3),
+        max_velocity_m_s=round(max(abs(v) for v in result.pipe_velocities.values()), 3),
         scenario=scenario,
     )
 

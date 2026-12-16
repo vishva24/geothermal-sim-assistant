@@ -83,7 +83,8 @@ The simulated network represents a simplified **deep geothermal district heating
 - Junction pressures (bar)
 - Mass flow rates (kg/s)
 - Pipe flow velocities (m/s)
-- Total heat output (kW)
+- Circulating flow (kg/s)
+- Pipe heat loss (kW)
 
 ---
 
@@ -107,7 +108,7 @@ The `benchmark/` package provides a repeatable evaluation harness for the agent,
 | Metric | What it measures | Scoring |
 |--------|-----------------|---------|
 | **Parameter Extraction Accuracy** | How precisely the agent parses numeric values from natural language prompts and maps them to the correct simulation parameters | Fraction of expected parameters extracted within 1% numeric tolerance |
-| **Simulation Correctness Score** | Whether the pandapipes result returned by the agent matches pre-computed ground truth | 1.0 if `total_heat_output_kw` within 2%; 0.5 if within 5%; 0.0 otherwise |
+| **Simulation Correctness Score** | Whether the pandapipes result returned by the agent matches pre-computed ground truth | Pipe heat loss and consumer mass flow each score 1.0 within 2%, 0.5 within 5%, 0.0 otherwise; the lower one counts |
 | **Latency** | End-to-end wall-clock time, broken down into pandapipes simulation time vs. estimated LLM round-trip time | Seconds (total / sim / LLM) |
 
 A test case **passes** when both Parameter Extraction and Simulation Correctness reach ≥ 80%.
@@ -129,6 +130,8 @@ From the GitHub Actions run on 5 December 2026 (model: `openai/gpt-oss-20b` via 
 | tc_009 | 0.15 m diameter, 2 km pipe | simulate | 100% | 100% | 1.63s | PASS |
 | tc_010 | 7 consumers, 85/55°C, 1.5 km pipes | simulate | 100% | 100% | 1.66s | PASS |
 | **Total** | — | **10/10 correct tool** | **100%** | **100%** | **avg 1.44s** | **10/10** |
+
+**These results predate a correction.** Until December 2026 the simulation reported a "total heat output" of 2.02 kW for the default network. It was meant to represent pipe heat losses but used the consumer draw instead of the circulating flow, so it was about 20 times too low. The value is now called `pipe_heat_loss_kw` (about 41 kW), the ground truth has been regenerated, and the score also checks mass flow. The table above, `eval_report.json` and `eval_chart.png` come from runs before this change.
 
 **Reading these results:** the simulation-correctness ground truth is computed with the same pandapipes model, so this suite measures whether the agent **selects the right tool and passes the right parameters** — i.e. tool routing and parameter-extraction accuracy — not the physical accuracy of the network model. Latency is dominated by the LLM: pandapipes takes about 0.05 s per run, the rest is the LLM round-trip.
 
@@ -249,13 +252,13 @@ How does supply temperature affect pipe heat loss?
 - **Failures are errors, not zeros.** A run that does not converge, or converges with zero or negative pressure, is returned as a tool error so the model cannot present it as a result.
 - **Limits are in the schema.** Parameter ranges are visible to the client's model and enforced before a simulation starts.
 - **No return temperature input.** It has no effect in this network model, so the tools do not accept one.
-- **Heat loss is an energy balance over the pipes.** It differs from the `total_heat_output_kw` reported by the agent and REST API; see [Limitations](#limitations). A test checks it against a hand calculation (Q = U · A · ΔT).
+- **Heat loss is an energy balance over the pipes.** The agent, REST API and MCP server all use the same value. A test checks it against a hand calculation (Q = U · A · ΔT).
 
 ---
 
 ## Example Interactions
 
-The numbers below are taken from the latest evaluation run (`benchmark/eval_report.json`).
+The numbers below are outputs of the simulation tools.
 
 **Simulation query:**
 ```
@@ -265,7 +268,7 @@ Agent: → calls run_heating_network_simulation(supply_temp_c=90, return_temp_c=
 
 - Total mass flow: 1.5 kg/s
 - Supply temperature: 90.0°C, temperature at the return header: 89.68°C
-- Total heat output (pipe heat losses): 2.02 kW
+- Heat lost in the pipes: 41.2 kW
 ```
 
 **Scenario comparison:**
@@ -274,9 +277,9 @@ User: Compare 90/60°C vs 70/40°C scenarios with 3 consumers
 
 Agent: → calls compare_scenarios(...)
 
-Scenario A (90/60°C): 2.02 kW
-Scenario B (70/40°C): 1.51 kW
-→ Scenario A shows higher heat output for this network configuration.
+Scenario A (90/60°C): 41.2 kW lost in the pipes
+Scenario B (70/40°C): 31.01 kW lost in the pipes
+→ Scenario B loses less heat. Delivered heat is not modelled.
 ```
 
 **Concept question:**
@@ -293,8 +296,7 @@ that extracts hot water from deep underground (1–5 km)...
 
 This is a prototype focused on the **agent layer** (tool routing, parameter extraction, evaluation), not on a validated physical model:
 
-- Consumers are modelled as mass-flow sinks, so they draw water but do not extract heat. The temperature drop in the results therefore comes from pipe heat losses only, and the requested return temperature is not enforced by the network. The heat output reported by the agent and REST API (`Q = ṁ · c_p · ΔT`) is therefore not the heat delivered to buildings. It also understates the pipe losses, because it uses the consumer draw (1.5 kg/s by default) instead of the flow circulating in the pipes (about 31 kg/s): 2.02 kW instead of about 41 kW for the default network. The MCP server reports the full pipe loss.
-- `network_efficiency_pct` is a placeholder and currently always reports 100%.
+- Consumers are modelled as mass-flow sinks, so they draw water but do not extract heat. The temperature drop in the results therefore comes from pipe heat losses only, and the requested return temperature is not enforced by the network. The reported `pipe_heat_loss_kw` is heat lost to the ground, not heat delivered to buildings.
 - Concept explanations come from a small built-in glossary rather than from retrieval.
 - The evaluation suite has 10 test cases; a larger and more varied set (ambiguous prompts, missing parameters, multi-turn follow-ups) would be the next step.
 
@@ -319,7 +321,7 @@ response = requests.post("http://localhost:8000/simulate", json={
 })
 
 result = response.json()
-print(f"Heat output: {result['total_heat_output_kw']} kW")
+print(f"Pipe heat loss: {result['pipe_heat_loss_kw']} kW")
 print(f"Pressure drop: {result['pressure_drop_bar']} bar")
 ```
 
