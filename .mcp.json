@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "geosim": {
+      "command": "python",
+      "args": ["-m", "mcp_server.server"]
+    }
+  }
+}
